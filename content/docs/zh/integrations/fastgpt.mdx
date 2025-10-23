@@ -1,0 +1,75 @@
+---
+title: 对接 FastGPT
+description: 将 Tentix 与 FastGPT 知识库集成
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+import { Step, Steps } from 'fumadocs-ui/components/steps';
+
+# 对接 FastGPT
+
+FastGPT 是一个强大的知识库和 AI 应用平台，可以与 Tentix 集成以增强 AI 回复能力。
+
+<Callout title="即将推出">
+  FastGPT 集成功能正在开发中，敬请期待！
+</Callout>
+
+## 集成架构
+
+Tentix 可以通过以下方式与 FastGPT 集成：
+
+1. **API 集成** - 通过 FastGPT API 查询知识库
+2. **Webhook 集成** - 接收 FastGPT 的知识更新通知
+3. **向量同步** - 将 FastGPT 知识库同步到 Tentix
+
+## 准备工作
+
+在集成之前，你需要：
+
+- FastGPT 账号和 API Key
+- 已创建的知识库
+- Tentix 管理员权限
+
+## 配置步骤
+
+<Steps>
+
+<Step>
+### 获取 FastGPT API Key
+
+登录 FastGPT，在设置页面获取 API Key。
+</Step>
+
+<Step>
+### 配置 Tentix
+
+在 Tentix 环境变量中添加：
+
+```bash
+FASTGPT_API_KEY=your-fastgpt-api-key
+FASTGPT_KB_ID=your-knowledge-base-id
+```
+</Step>
+
+<Step>
+### 测试连接
+
+启动 Tentix 并测试 FastGPT 连接。
+</Step>
+
+</Steps>
+
+## 使用场景
+
+集成后，Tentix 可以：
+
+- 从 FastGPT 检索专业知识
+- 结合多个知识库回答问题
+- 自动同步知识库更新
+
+---
+
+## 相关资源
+
+- [FastGPT 官方文档](https://doc.fastgpt.in/)
+- [FastGPT GitHub](https://github.com/labring/FastGPT)

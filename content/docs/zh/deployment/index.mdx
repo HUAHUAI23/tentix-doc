@@ -1,0 +1,228 @@
+---
+title: 部署手册
+description: Tentix 完整部署指南
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+import { Card, Cards } from 'fumadocs-ui/components/card';
+
+# 部署手册
+
+本章节介绍如何在不同环境中部署 Tentix。
+
+<Callout title="提示">
+  部署前请确保已阅读[快速了解](/docs/zh/quick-start)章节，了解系统要求。
+</Callout>
+
+## 部署方式
+
+<Cards>
+  <Card
+    title="Docker 部署"
+    description="使用 Docker Compose 快速部署（推荐）"
+  />
+  <Card
+    title="Kubernetes 部署"
+    description="在 K8s 集群中部署（生产环境）"
+  />
+  <Card
+    title="源码部署"
+    description="从源码构建和部署"
+  />
+  <Card
+    title="Sealos 部署"
+    description="一键部署到 Sealos 云平台"
+  />
+</Cards>
+
+## 系统要求
+
+### 硬件要求
+
+| 组件 | 最低配置 | 推荐配置 |
+|------|----------|----------|
+| CPU | 2 核 | 4 核+ |
+| 内存 | 4GB | 8GB+ |
+| 磁盘 | 20GB | 50GB+ |
+
+### 软件要求
+
+- **Runtime**: Node.js 18+ 或 Bun 1.0+
+- **Database**: PostgreSQL 14+ (需要 pgvector 扩展)
+- **Storage**: MinIO 或 S3 兼容存储
+- **Container** (可选): Docker 20+, Docker Compose 2+
+
+### 网络要求
+
+- 访问 OpenAI API 或兼容服务
+- （可选）访问飞书 API
+
+## 环境变量
+
+### 必需配置
+
+```bash
+# 数据库
+DATABASE_URL=postgresql://user:pass@host:5432/tentix
+
+# 加密密钥（32 字节十六进制）
+CRYPTO_KEY=your-32-byte-hex-key
+
+# MinIO/S3
+MINIO_ENDPOINT=http://minio:9000
+MINIO_ACCESS_KEY=minioadmin
+MINIO_SECRET_KEY=minioadmin
+MINIO_BUCKET=tentix
+
+# AI 配置
+OPENAI_API_KEY=sk-xxx
+OPENAI_BASE_URL=https://api.openai.com/v1
+```
+
+### 可选配置
+
+```bash
+# 平台
+TARGET_PLATFORM=default  # 或 sealos
+NODE_ENV=production
+
+# 第三方登录
+THIRD_PARTY_TOKEN=your-jwt-secret
+THIRD_PARTY_API=https://your-api.com/verify
+
+# Sealos
+SEALOS_APP_TOKEN=your-sealos-token
+
+# 飞书
+FEISHU_APP_ID=cli_xxx
+FEISHU_APP_SECRET=xxx
+FEISHU_CHAT_ID=oc_xxx
+
+# AI 限制
+MAX_AI_RESPONSES_PER_TICKET=10
+
+# 注册控制
+DISABLE_REGISTER=false
+```
+
+## 快速开始
+
+### 使用 Docker Compose
+
+```bash
+# 克隆仓库
+git clone https://github.com/labring/tentix.git
+cd tentix
+
+# 复制环境变量模板
+cp .env.example .env
+
+# 编辑环境变量
+vim .env
+
+# 启动服务
+docker-compose up -d
+
+# 查看日志
+docker-compose logs -f
+```
+
+访问 `http://localhost:3000` 查看应用。
+
+### 初始化数据库
+
+```bash
+# 进入 server 容器
+docker-compose exec server bash
+
+# 运行迁移
+bun run migrate
+
+# 初始化管理员用户
+bun run script/initDB.ts
+```
+
+<Callout type="info">
+  默认管理员账号：`admin` / `admin123`（首次登录需修改密码）
+</Callout>
+
+## 生产环境建议
+
+### 安全配置
+
+- 使用强密码和复杂的加密密钥
+- 启用 HTTPS
+- 配置防火墙规则
+- 定期备份数据库
+- 使用专用的对象存储服务
+
+### 性能优化
+
+- 使用 Redis 缓存（如需高并发）
+- 配置数据库连接池
+- 启用 CDN 加速静态资源
+- 配置反向代理（Nginx/Caddy）
+
+### 监控告警
+
+- 配置日志收集
+- 设置性能监控
+- 配置告警通知
+- 定期检查资源使用
+
+## 故障排查
+
+### 数据库连接失败
+
+检查：
+- DATABASE_URL 是否正确
+- PostgreSQL 是否运行
+- pgvector 扩展是否安装
+
+### MinIO 连接失败
+
+检查：
+- MINIO_ENDPOINT 是否可访问
+- 访问密钥是否正确
+- Bucket 是否已创建
+
+### AI 无响应
+
+检查：
+- OPENAI_API_KEY 是否有效
+- OPENAI_BASE_URL 是否可访问
+- 账户余额是否充足
+
+---
+
+## 升级指南
+
+### 版本升级
+
+```bash
+# 拉取最新代码
+git pull origin main
+
+# 重新构建镜像
+docker-compose build
+
+# 运行数据库迁移
+docker-compose exec server bun run migrate
+
+# 重启服务
+docker-compose restart
+```
+
+<Callout type="warn">
+  升级前请先备份数据库！
+</Callout>
+
+---
+
+## 获取帮助
+
+如果遇到部署问题：
+
+- 查看 [GitHub Issues](https://github.com/labring/tentix/issues)
+- 查看服务器日志
+- 联系技术支持

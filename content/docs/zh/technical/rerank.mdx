@@ -1,0 +1,476 @@
+---
+title: Rerank 原理
+description: 重排序（Rerank）的原理与实现
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+import { Step, Steps } from 'fumadocs-ui/components/steps';
+import { Tab, Tabs } from 'fumadocs-ui/components/tabs';
+
+# Rerank (重排序) 原理与实现
+
+Rerank 是在初始检索结果基础上，使用更精确的模型重新对结果进行排序的技术。
+
+## 为什么需要 Rerank？
+
+初始检索（向量检索或混合检索）虽然快速，但可能不够精确：
+
+- ❌ 向量相似度不等于语义相关性
+- ❌ Top-K 结果可能包含不相关内容
+- ❌ 排序可能不够准确
+
+Rerank 可以解决这些问题：
+
+- ✅ 更准确的相关性评分
+- ✅ 考虑查询和文档的深层语义关系
+- ✅ 提高最终结果质量
+
+## Rerank 工作流程
+
+<Steps>
+
+<Step>
+### 初始检索
+
+使用向量检索或混合检索获取 Top-N（如 100）候选结果。
+</Step>
+
+<Step>
+### Rerank 评分
+
+使用专门的 Rerank 模型对候选结果重新打分。
+</Step>
+
+<Step>
+### 重新排序
+
+根据新的分数重新排序。
+</Step>
+
+<Step>
+### 返回 Top-K
+
+选择得分最高的 Top-K（如 10）结果。
+</Step>
+
+</Steps>
+
+## Rerank 原理
+
+### 两阶段检索
+
+```
+第一阶段（快速粗排）：
+  查询 → 向量检索 → Top-100 候选
+
+第二阶段（精确排序）：
+  查询 + 候选 → Rerank 模型 → Top-10 最终结果
+```
+
+### 为什么分两阶段？
+
+| 阶段 | 目标 | 特点 | 候选数 |
+|------|------|------|--------|
+| 第一阶段 | 召回 | 快速，召回率高 | 100-1000 |
+| 第二阶段 | 精排 | 慢但准确 | 10-50 |
+
+### Rerank vs Embedding
+
+| 维度 | Embedding | Rerank |
+|------|-----------|---------|
+| 输入 | 单个文本 | 查询+文档对 |
+| 输出 | 向量 | 相关性分数 |
+| 速度 | 快 | 慢 |
+| 准确度 | 中 | 高 |
+| 适用场景 | 初筛 | 精排 |
+
+## Rerank 模型
+
+### 常用 Rerank 模型
+
+<Tabs items={['Cohere', 'BGE', 'Cross-Encoder']}>
+  <Tab value="Cohere">
+#### Cohere Rerank
+
+**特点**:
+- 商业 API 服务
+- 多语言支持
+- 效果优秀
+
+**使用**:
+
+```typescript
+import { CohereClient } from 'cohere-ai';
+
+const cohere = new CohereClient({
+  token: process.env.COHERE_API_KEY,
+});
+
+async function rerankResults(query: string, documents: string[]) {
+  const response = await cohere.rerank({
+    model: 'rerank-multilingual-v3.0',
+    query: query,
+    documents: documents,
+    topN: 10,
+    returnDocuments: true,
+  });
+
+  return response.results;
+}
+```
+
+**价格**: $2.00 / 1000 searches
+  </Tab>
+  <Tab value="BGE">
+#### BGE Reranker
+
+**特点**:
+- 开源模型
+- 中英文支持
+- 可本地部署
+
+**模型选择**:
+- `bge-reranker-v2-m3` - 多语言，中等模型
+- `bge-reranker-large` - 大模型，效果最好
+- `bge-reranker-base` - 基础模型，速度快
+
+**使用**:
+
+```python
+from FlagEmbedding import FlagReranker
+
+reranker = FlagReranker('BAAI/bge-reranker-v2-m3', use_fp16=True)
+
+def rerank(query: str, documents: list[str]) -> list[tuple[int, float]]:
+    pairs = [[query, doc] for doc in documents]
+    scores = reranker.compute_score(pairs)
+    return sorted(enumerate(scores), key=lambda x: x[1], reverse=True)
+```
+  </Tab>
+  <Tab value="Cross-Encoder">
+#### Cross-Encoder
+
+**特点**:
+- Sentence-Transformers 模型
+- 多种预训练模型
+- 易于集成
+
+**使用**:
+
+```python
+from sentence_transformers import CrossEncoder
+
+model = CrossEncoder('cross-encoder/ms-marco-MiniLM-L-6-v2')
+
+def rerank(query: str, documents: list[str]) -> list[dict]:
+    pairs = [[query, doc] for doc in documents]
+    scores = model.predict(pairs)
+
+    results = [
+        {"text": doc, "score": score}
+        for doc, score in zip(documents, scores)
+    ]
+
+    return sorted(results, key=lambda x: x["score"], reverse=True)
+```
+  </Tab>
+</Tabs>
+
+## 在 Tentix 中实现 Rerank
+
+### 架构设计
+
+```typescript
+// 1. 定义 Rerank 接口
+interface RerankerConfig {
+  provider: 'cohere' | 'bge' | 'local';
+  model: string;
+  topN: number;
+}
+
+// 2. 实现 Rerank 服务
+class RerankerService {
+  constructor(private config: RerankerConfig) {}
+
+  async rerank(
+    query: string,
+    documents: Document[]
+  ): Promise<RankedDocument[]> {
+    switch (this.config.provider) {
+      case 'cohere':
+        return this.cohereRerank(query, documents);
+      case 'bge':
+        return this.bgeRerank(query, documents);
+      case 'local':
+        return this.localRerank(query, documents);
+      default:
+        throw new Error('Unknown reranker provider');
+    }
+  }
+}
+
+// 3. 集成到检索流程
+async function searchWithRerank(query: string) {
+  // 第一阶段：初始检索
+  const candidates = await hybridSearch(query, 100);
+
+  // 第二阶段：Rerank
+  const reranker = new RerankerService({
+    provider: 'cohere',
+    model: 'rerank-multilingual-v3.0',
+    topN: 10,
+  });
+
+  const finalResults = await reranker.rerank(
+    query,
+    candidates.map(c => ({
+      id: c.id,
+      text: c.content,
+    }))
+  );
+
+  return finalResults;
+}
+```
+
+### 环境配置
+
+```bash
+# Cohere Rerank
+RERANK_PROVIDER=cohere
+COHERE_API_KEY=your-cohere-api-key
+RERANK_TOP_N=10
+
+# BGE Rerank (自部署)
+RERANK_PROVIDER=bge
+RERANK_API_URL=http://rerank-service:8000
+RERANK_MODEL=bge-reranker-v2-m3
+```
+
+## 性能优化
+
+### 1. 批量处理
+
+```typescript
+async function batchRerank(
+  queries: string[],
+  documentsPerQuery: Document[][]
+) {
+  const batchSize = 10;
+  const results = [];
+
+  for (let i = 0; i < queries.length; i += batchSize) {
+    const batch = queries.slice(i, i + batchSize);
+    const batchDocs = documentsPerQuery.slice(i, i + batchSize);
+
+    const batchResults = await Promise.all(
+      batch.map((q, idx) => rerank(q, batchDocs[idx]))
+    );
+
+    results.push(...batchResults);
+  }
+
+  return results;
+}
+```
+
+### 2. 缓存策略
+
+```typescript
+const rerankCache = new Map<string, RankedDocument[]>();
+
+async function cachedRerank(query: string, docs: Document[]) {
+  const cacheKey = `${query}:${docs.map(d => d.id).join(',')}`;
+
+  if (rerankCache.has(cacheKey)) {
+    return rerankCache.get(cacheKey);
+  }
+
+  const results = await rerank(query, docs);
+  rerankCache.set(cacheKey, results);
+
+  return results;
+}
+```
+
+### 3. 异步处理
+
+对于非实时场景，可以异步 Rerank：
+
+```typescript
+async function asyncRerank(query: string, docs: Document[]) {
+  // 先返回初始结果
+  const quickResults = docs.slice(0, 10);
+
+  // 后台执行 Rerank
+  rerank(query, docs).then(rankedResults => {
+    // 更新缓存或数据库
+    updateCache(query, rankedResults);
+  });
+
+  return quickResults;
+}
+```
+
+## 评估效果
+
+### 对比测试
+
+| 场景 | 无 Rerank | 有 Rerank | 提升 |
+|------|-----------|-----------|------|
+| MRR@10 | 0.65 | 0.82 | +26% |
+| NDCG@10 | 0.70 | 0.88 | +26% |
+| Precision@5 | 0.60 | 0.80 | +33% |
+
+### A/B 测试
+
+```typescript
+async function abTest(query: string) {
+  const startTime = Date.now();
+
+  // 对照组：无 Rerank
+  const controlResults = await hybridSearch(query, 10);
+
+  // 实验组：有 Rerank
+  const candidates = await hybridSearch(query, 100);
+  const testResults = await rerank(query, candidates);
+
+  const elapsed = Date.now() - startTime;
+
+  // 记录指标
+  logMetrics({
+    query,
+    controlMRR: calculateMRR(controlResults),
+    testMRR: calculateMRR(testResults),
+    latency: elapsed,
+  });
+}
+```
+
+## 成本权衡
+
+### Cohere Rerank 成本
+
+```
+假设每天 10,000 次查询：
+- 每次查询检索 100 个候选
+- Rerank 到 Top-10
+
+成本计算：
+10,000 queries/day × $2/1000 = $20/day = $600/month
+```
+
+### 自部署 BGE 成本
+
+```
+硬件成本：
+- GPU: NVIDIA T4 ($0.35/hour) = $250/month
+- 或 CPU: 8 核 16GB = $100/month
+
+优势：
+- 无限制使用
+- 数据隐私
+- 可定制化
+
+劣势：
+- 运维成本
+- 需要 ML 工程能力
+```
+
+### 混合方案
+
+```typescript
+async function smartRerank(query: string, docs: Document[]) {
+  // 简单查询：跳过 Rerank
+  if (isSimpleQuery(query)) {
+    return docs.slice(0, 10);
+  }
+
+  // 中等复杂度：使用本地模型
+  if (isMediumQuery(query)) {
+    return await localRerank(query, docs);
+  }
+
+  // 高复杂度：使用 Cohere
+  return await cohereRerank(query, docs);
+}
+```
+
+## 最佳实践
+
+### 1. 选择合适的候选数
+
+<Callout title="推荐配置">
+  - 第一阶段候选数：50-200
+  - 最终返回数：5-20
+  - 候选/返回比例：5:1 到 10:1
+</Callout>
+
+### 2. 监控效果
+
+```typescript
+interface RerankMetrics {
+  query: string;
+  candidatesCount: number;
+  rerankScore: number;
+  latency: number;
+  userFeedback?: 'positive' | 'negative';
+}
+
+function trackRerankMetrics(metrics: RerankMetrics) {
+  // 记录到分析系统
+  analytics.track('rerank_performed', metrics);
+}
+```
+
+### 3. 回退策略
+
+```typescript
+async function rerankWithFallback(query: string, docs: Document[]) {
+  try {
+    return await rerank(query, docs);
+  } catch (error) {
+    console.error('Rerank failed:', error);
+
+    // 回退到初始排序
+    return docs.slice(0, 10);
+  }
+}
+```
+
+## 常见问题
+
+**Q: Rerank 是否必需？**
+
+A: 不是必需，但强烈推荐。根据场景：
+- 高精度要求：必需
+- 一般场景：推荐
+- 简单查询：可选
+
+**Q: Rerank 会增加多少延迟？**
+
+A: 通常 50-300ms，取决于：
+- 候选文档数量
+- 模型大小
+- 网络延迟（API 服务）
+
+**Q: 如何选择 Rerank 模型？**
+
+A: 考虑因素：
+- **预算**: Cohere（付费）vs BGE（开源）
+- **语言**: 需要中文支持选 BGE 或 Cohere multilingual
+- **精度**: 大模型 > 小模型
+- **延迟**: 小模型更快
+
+---
+
+## 延伸阅读
+
+- [RAG 简介](/docs/zh/technical/rag-intro)
+- [混合检索技术](/docs/zh/technical/hybrid-search)
+
+## 参考资料
+
+- [Cohere Rerank](https://docs.cohere.com/reference/rerank)
+- [BGE Reranker](https://github.com/FlagOpen/FlagEmbedding)
+- [Cross-Encoders](https://www.sbert.net/examples/applications/cross-encoder/README.html)

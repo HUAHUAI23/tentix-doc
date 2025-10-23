@@ -1,0 +1,373 @@
+---
+title: 混合检索
+description: 向量检索、全文检索和混合检索详解
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+import { Tab, Tabs } from 'fumadocs-ui/components/tabs';
+
+# 混合检索技术
+
+混合检索（Hybrid Search）结合了向量检索和全文检索的优势，提供更准确的搜索结果。
+
+## 三种检索方式对比
+
+<Tabs items={['向量检索', '全文检索', '混合检索']}>
+  <Tab value="向量检索">
+### 向量检索 (Vector Search)
+
+**原理**: 基于语义相似度检索
+
+**优势**:
+- ✅ 理解语义含义
+- ✅ 支持同义词和相关概念
+- ✅ 跨语言检索
+- ✅ 处理模糊查询
+
+**劣势**:
+- ❌ 精确匹配较弱
+- ❌ 特定关键词可能被忽略
+- ❌ 计算成本较高
+
+**示例**:
+
+查询: "如何创建新的工单"
+
+向量检索能找到： "创建工单的步骤"、"新建 ticket 指南"、"提交问题的方法"
+
+</Tab>
+  <Tab value="全文检索">
+### 全文检索 (Full-Text Search)
+
+**原理**: 基于关键词精确匹配
+
+**优势**:
+- ✅ 精确匹配关键词
+- ✅ 支持布尔查询
+- ✅ 速度快
+- ✅ 计算成本低
+
+**劣势**:
+- ❌ 不理解语义
+- ❌ 需要精确关键词
+- ❌ 同义词匹配困难
+
+**示例**:
+
+查询: "ticket 状态"
+
+全文检索能找到：包含 "ticket" 和 "状态" 的文档，但可能错过 "工单状态"
+
+</Tab>
+  <Tab value="混合检索">
+### 混合检索 (Hybrid Search)
+
+**原理**: 结合向量和全文检索，取长补短
+
+**优势**:
+- ✅ 语义理解 + 精确匹配
+- ✅ 提高召回率和精确度
+- ✅ 适应多种查询类型
+
+**实现方式**:
+1. 并行执行向量检索和全文检索
+2. 对两组结果进行归一化打分
+3. 按权重合并结果
+4. 重新排序
+
+**权重配置**:
+```python
+vector_weight = 0.7  # 向量检索权重
+fulltext_weight = 0.3  # 全文检索权重
+```
+
+</Tab>
+</Tabs>
+
+## 实现混合检索
+
+### PostgreSQL 实现
+
+```sql
+-- 创建全文检索索引
+CREATE INDEX idx_kb_fulltext
+ON knowledge_base
+USING gin(to_tsvector('simple', content));
+
+-- 创建向量索引
+CREATE INDEX idx_kb_vector
+ON knowledge_base
+USING hnsw (embedding vector_cosine_ops);
+
+-- 混合检索查询
+WITH vector_results AS (
+  SELECT id, embedding <=> query_vector AS distance
+  FROM knowledge_base
+  ORDER BY distance
+  LIMIT 20
+),
+fulltext_results AS (
+  SELECT id, ts_rank(to_tsvector('simple', content), query_text) AS rank
+  FROM knowledge_base
+  WHERE to_tsvector('simple', content) @@ query_text
+  ORDER BY rank DESC
+  LIMIT 20
+)
+SELECT
+  kb.id,
+  kb.content,
+  (0.7 * (1 - vr.distance) + 0.3 * fr.rank) AS score
+FROM knowledge_base kb
+LEFT JOIN vector_results vr ON kb.id = vr.id
+LEFT JOIN fulltext_results fr ON kb.id = fr.id
+WHERE vr.id IS NOT NULL OR fr.id IS NOT NULL
+ORDER BY score DESC
+LIMIT 10;
+```
+
+### 代码实现
+
+```typescript
+async function hybridSearch(
+  query: string,
+  limit: number = 10
+): Promise<SearchResult[]> {
+  // 1. 向量化查询
+  const queryEmbedding = await generateEmbedding(query);
+
+  // 2. 向量检索
+  const vectorResults = await db
+    .select()
+    .from(knowledgeBase)
+    .orderBy(sql`embedding <=> ${queryEmbedding}`)
+    .limit(20);
+
+  // 3. 全文检索
+  const fulltextResults = await db
+    .select()
+    .from(knowledgeBase)
+    .where(sql`to_tsvector('simple', content) @@ plainto_tsquery(${query})`)
+    .orderBy(sql`ts_rank(to_tsvector('simple', content), plainto_tsquery(${query})) DESC`)
+    .limit(20);
+
+  // 4. 合并和归一化
+  const merged = mergeResults(
+    vectorResults,
+    fulltextResults,
+    { vectorWeight: 0.7, fulltextWeight: 0.3 }
+  );
+
+  return merged.slice(0, limit);
+}
+```
+
+## 检索策略选择
+
+### 何时使用向量检索？
+
+适用场景：
+- 语义相似度查询
+- 跨语言检索
+- 模糊问题
+- 概念性查询
+
+示例：
+- "如何提高客户满意度"
+- "系统响应慢的原因"
+
+### 何时使用全文检索？
+
+适用场景：
+- 精确关键词查询
+- 技术术语
+- 代码片段
+- 特定名称
+
+示例：
+- "ERROR_CODE_500"
+- "PostgreSQL 配置"
+- "API_KEY 设置"
+
+### 何时使用混合检索？
+
+适用场景（推荐）：
+- 不确定查询类型
+- 需要高召回率
+- 需要高精确度
+- 客服问答系统
+
+<Callout title="Tentix 的选择">
+  Tentix 默认使用混合检索，既能理解用户意图，又能精确匹配关键技术术语。
+</Callout>
+
+## 性能优化
+
+### 索引优化
+
+**向量索引**:
+```sql
+-- HNSW 索引参数
+CREATE INDEX idx_vector USING hnsw (embedding vector_cosine_ops)
+WITH (m = 16, ef_construction = 64);
+```
+
+参数说明：
+- `m`: 每个节点的最大连接数（16-64）
+- `ef_construction`: 构建时的搜索宽度（64-512）
+
+**全文索引**:
+```sql
+-- GIN 索引
+CREATE INDEX idx_fulltext
+ON knowledge_base
+USING gin(to_tsvector('simple', content));
+```
+
+### 缓存策略
+
+对高频查询缓存结果：
+
+```typescript
+const cache = new Map<string, SearchResult[]>();
+
+async function cachedSearch(query: string) {
+  const cacheKey = `search:${query}`;
+
+  if (cache.has(cacheKey)) {
+    return cache.get(cacheKey);
+  }
+
+  const results = await hybridSearch(query);
+  cache.set(cacheKey, results);
+
+  return results;
+}
+```
+
+### 并行检索
+
+向量和全文检索并行执行：
+
+```typescript
+const [vectorResults, fulltextResults] = await Promise.all([
+  vectorSearch(query),
+  fulltextSearch(query)
+]);
+```
+
+## 评估指标
+
+### 召回率 (Recall)
+
+相关文档被检索到的比例：
+
+```
+Recall = 检索到的相关文档数 / 总相关文档数
+```
+
+### 精确度 (Precision)
+
+检索结果中相关文档的比例：
+
+```
+Precision = 检索到的相关文档数 / 检索到的总文档数
+```
+
+### F1 分数
+
+召回率和精确度的调和平均：
+
+```
+F1 = 2 * (Precision * Recall) / (Precision + Recall)
+```
+
+### A/B 测试
+
+对比不同检索策略：
+
+| 策略 | Recall@10 | Precision@10 | F1 |
+|------|-----------|--------------|-----|
+| 仅向量 | 0.75 | 0.60 | 0.67 |
+| 仅全文 | 0.65 | 0.70 | 0.67 |
+| 混合 | 0.85 | 0.75 | 0.80 |
+
+## 调优建议
+
+### 1. 调整权重
+
+根据场景调整权重比例：
+
+```typescript
+// 偏重语义理解
+{ vectorWeight: 0.8, fulltextWeight: 0.2 }
+
+// 偏重精确匹配
+{ vectorWeight: 0.5, fulltextWeight: 0.5 }
+
+// 技术文档场景
+{ vectorWeight: 0.4, fulltextWeight: 0.6 }
+```
+
+### 2. 优化查询
+
+```typescript
+function optimizeQuery(query: string): string {
+  // 去除停用词
+  query = removeStopwords(query);
+
+  // 提取关键词
+  const keywords = extractKeywords(query);
+
+  // 扩展同义词
+  const expanded = expandSynonyms(keywords);
+
+  return expanded.join(' ');
+}
+```
+
+### 3. 动态调整
+
+根据查询类型动态调整：
+
+```typescript
+function getSearchWeights(query: string) {
+  // 如果包含技术术语，提高全文权重
+  if (hasTechnicalTerms(query)) {
+    return { vectorWeight: 0.4, fulltextWeight: 0.6 };
+  }
+
+  // 如果是自然语言问题，提高向量权重
+  if (isNaturalQuestion(query)) {
+    return { vectorWeight: 0.8, fulltextWeight: 0.2 };
+  }
+
+  // 默认平衡
+  return { vectorWeight: 0.6, fulltextWeight: 0.4 };
+}
+```
+
+## 常见问题
+
+**Q: 混合检索是否比单一检索慢？**
+
+A: 是的，但可以通过并行执行和缓存优化。实际上性能差异不大（通常 < 100ms）。
+
+**Q: 如何确定最佳权重？**
+
+A: 通过 A/B 测试和评估指标，根据实际场景调优。
+
+**Q: 是否需要 Rerank？**
+
+A: 推荐使用。混合检索后的 Rerank 可以进一步提升精确度。
+
+---
+
+## 延伸阅读
+
+- [RAG 简介](/docs/zh/technical/rag-intro)
+- [Rerank 重排序](/docs/zh/technical/rerank)
+
+## 参考资料
+
+- [pgvector Hybrid Search](https://github.com/pgvector/pgvector-python/blob/master/examples/hybrid_search.py)
+- [PostgreSQL Full-Text Search](https://www.postgresql.org/docs/current/textsearch.html)

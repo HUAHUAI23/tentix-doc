@@ -1,0 +1,117 @@
+---
+title: 快速了解 Tentix
+description: Tentix 快速入门指南
+---
+
+import { Card, Cards } from 'fumadocs-ui/components/card';
+import { Callout } from 'fumadocs-ui/components/callout';
+import { Step, Steps } from 'fumadocs-ui/components/steps';
+
+# 快速了解 Tentix
+
+欢迎使用 Tentix！本章节将帮助你快速了解和开始使用 Tentix。
+
+## 什么是 Tentix？
+
+**Tentix** = Ten (10x Efficiency) + Tix (Ticketing System)
+
+Tentix 是一个 AI 原生的客户服务平台，通过智能化的工单管理和自动回复，显著提升客户服务效率。
+
+### 核心优势
+
+- 🚀 **10 倍更快的响应时间** - AI 自动回复 + 智能路由
+- 🤖 **10 倍更少的人工介入** - AI 处理常见问题
+- 😊 **10 倍更高的客户满意度** - 快速准确的问题解决
+
+## 核心概念
+
+### 工单 (Ticket)
+
+工单是客户问题的基本单位，包含：
+
+- **标题和描述** - 问题的基本信息
+- **状态** - pending（待处理）、in_progress（处理中）、resolved（已解决）、scheduled（已计划）
+- **优先级** - low（低）、medium（中）、high（高）、urgent（紧急）
+- **分类** - bug（缺陷）、feature（功能）、question（问题）、other（其他）
+
+### 角色系统
+
+Tentix 支持多种角色：
+
+| 角色 | 说明 | 权限 |
+|------|------|------|
+| customer | 客户 | 创建工单，发送消息 |
+| agent | 客服 | 处理工单，回复消息 |
+| technician | 技术人员 | 技术支持，协助处理 |
+| admin | 管理员 | 系统管理，用户管理 |
+| ai | AI 助手 | 自动回复，辅助处理 |
+
+### AI 自动回复机制
+
+<Steps>
+
+<Step>
+### 客户创建工单或发送消息
+
+系统接收到客户的问题。
+</Step>
+
+<Step>
+### AI 分析问题
+
+使用 LangChain 生成优化的查询。
+</Step>
+
+<Step>
+### 检索知识库
+
+在向量数据库中搜索相关知识。
+</Step>
+
+<Step>
+### 生成回复
+
+AI 基于检索到的知识生成准确回复。
+</Step>
+
+<Step>
+### 必要时转人工
+
+复杂问题自动转接人工客服。
+</Step>
+
+</Steps>
+
+<Callout title="提示">
+AI 回复次数可通过 `MAX_AI_RESPONSES_PER_TICKET` 环境变量控制。
+</Callout>
+
+## 快速导航
+
+<Cards>
+  <Card
+    title="操作手册"
+    href="/docs/zh/quick-start/user-guide"
+    description="详细的平台使用说明"
+  />
+  <Card
+    title="获取 API Key"
+    href="/docs/zh/quick-start/api-key"
+    description="配置 AI 模型的 API Key"
+  />
+</Cards>
+
+## 系统要求
+
+在部署 Tentix 之前，请确保满足以下要求：
+
+- **Runtime**: Node.js 18+ 或 Bun 1.0+
+- **Database**: PostgreSQL 14+ (需要 pgvector 扩展)
+- **Storage**: MinIO 或其他 S3 兼容存储
+- **AI Service**: OpenAI API 或兼容服务
+
+## 下一步
+
+- 查看 [操作手册](/docs/zh/quick-start/user-guide) 了解详细使用方法
+- 了解如何 [获取 API Key](/docs/zh/quick-start/api-key)
+- 阅读 [部署指南](/docs/zh/deployment) 开始部署

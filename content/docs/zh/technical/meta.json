@@ -1,0 +1,9 @@
+{
+  "title": "技术手册",
+  "pages": [
+    "index",
+    "rag-intro",
+    "hybrid-search",
+    "rerank"
+  ]
+}

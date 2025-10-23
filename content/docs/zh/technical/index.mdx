@@ -1,0 +1,146 @@
+---
+title: 技术手册
+description: Tentix 技术架构和原理详解
+---
+
+import { Card, Cards } from 'fumadocs-ui/components/card';
+
+# 技术手册
+
+本章节深入介绍 Tentix 的技术架构和核心原理。
+
+## 核心技术
+
+<Cards>
+  <Card
+    title="RAG 简介"
+    href="/docs/zh/technical/rag-intro"
+    description="检索增强生成（RAG）技术原理"
+  />
+  <Card
+    title="混合检索"
+    href="/docs/zh/technical/hybrid-search"
+    description="向量检索、全文检索和混合检索"
+  />
+  <Card
+    title="Rerank 原理"
+    href="/docs/zh/technical/rerank"
+    description="重排序（Rerank）的原理与实现"
+  />
+</Cards>
+
+## 架构概览
+
+Tentix 采用现代化的微服务架构：
+
+### 技术栈
+
+**Backend**:
+- **Runtime**: Bun - 高性能 JavaScript/TypeScript 运行时
+- **Framework**: Hono - 轻量级 Web 框架
+- **Database**: PostgreSQL + Drizzle ORM
+- **Vector DB**: pgvector 扩展
+- **Authentication**: JWT + AES-CBC
+- **Storage**: MinIO (S3 兼容)
+
+**Frontend**:
+- **Framework**: React 19
+- **Build Tool**: Vite
+- **UI**: TipTap 富文本编辑器
+- **Real-time**: WebSocket + SSE
+
+**AI & ML**:
+- **LLM**: OpenAI API 或兼容服务
+- **Workflow**: LangGraph
+- **Embedding**: text-embedding-3-small
+- **Vector Search**: pgvector
+
+### 项目结构
+
+```
+tentix/
+├── server/              # 后端服务
+│   ├── api/            # API 路由
+│   │   ├── auth/       # 认证模块
+│   │   ├── user/       # 用户模块
+│   │   ├── ticket/     # 工单模块
+│   │   ├── chat/       # 聊天模块
+│   │   ├── admin/      # 管理模块
+│   │   ├── file/       # 文件模块
+│   │   ├── feishu/     # 飞书集成
+│   │   ├── feedback/   # 反馈模块
+│   │   └── kb/         # 知识库模块
+│   └── db/             # 数据库 Schema
+├── frontend/           # 前端应用
+└── packages/           # 共享包
+```
+
+## 核心功能实现
+
+### AI 自动回复流程
+
+```mermaid
+graph TD
+    A[用户发送消息] --> B{判断是否需要 AI}
+    B -- 是 --> C[提取问题]
+    B -- 否 --> D[直接显示]
+    C --> E[优化查询]
+    E --> F[向量检索]
+    F --> G[获取 Top-K 结果]
+    G --> H[LLM 生成回复]
+    H --> I[发送回复]
+    I --> J{需要转人工?}
+    J -- 是 --> K[通知客服]
+    J -- 否 --> L[结束]
+```
+
+### 向量检索原理
+
+1. **文本向量化** - 使用 Embedding 模型将文本转换为 1536 维向量
+2. **向量存储** - 存储在 PostgreSQL 的 pgvector 扩展中
+3. **相似度搜索** - 使用余弦相似度快速检索相关内容
+4. **上下文注入** - 将检索结果作为上下文提供给 LLM
+
+## 安全性
+
+### 认证机制
+
+- **Token 格式**: `{userId}###{role}###{expireTime}` (AES-CBC 加密)
+- **有效期**: 30 天
+- **存储**: 数据库 `user_session` 表
+
+### 权限控制
+
+- 基于角色的访问控制 (RBAC)
+- 中间件层权限验证
+- 数据权限隔离
+
+### 数据加密
+
+- 传输层: HTTPS/WSS
+- 存储层: 敏感数据 AES 加密
+- Token: AES-CBC 加密
+
+## 性能优化
+
+### 缓存策略
+
+- **全局缓存**: 员工信息、配置
+- **内存缓存**: AI 响应计数、OAuth state
+- **数据库缓存**: 工单成员、消息已读
+
+### 连接池
+
+- Database 连接池
+- WebSocket 连接管理
+- HTTP 请求复用
+
+---
+
+## 继续阅读
+
+选择一个主题深入了解：
+
+- [RAG 检索增强生成](/docs/zh/technical/rag-intro)
+- [混合检索技术](/docs/zh/technical/hybrid-search)
+- [Rerank 重排序](/docs/zh/technical/rerank)

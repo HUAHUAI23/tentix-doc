@@ -1,0 +1,83 @@
+---
+title: Tentix 文档
+description: Tentix AI 原生客户服务平台完整文档
+---
+
+import { Card, Cards } from 'fumadocs-ui/components/card';
+
+# 欢迎使用 Tentix
+
+**Tentix** 是一个 AI 原生的客户服务平台，提供 10 倍加速的问题解决能力。
+
+## Tentix = Ten (10x Efficiency) + Tix (Ticketing System)
+
+通过 AI 智能化的工单管理和自动回复，Tentix 显著提升客户服务效率：
+
+- 🚀 **10 倍更快的响应时间** - 通过 AI 自动回复和智能路由
+- 🤖 **10 倍更少的人工介入** - AI 智能处理常见问题
+- 😊 **10 倍更高的客户满意度** - 快速响应和精准解答
+
+## 开始使用
+
+<Cards>
+  <Card
+    title="快速了解 Tentix"
+    href="/docs/zh/quick-start"
+    description="了解 Tentix 的核心概念和基本使用"
+  />
+  <Card
+    title="部署指南"
+    href="/docs/zh/deployment"
+    description="在你的环境中部署 Tentix"
+  />
+  <Card
+    title="技术手册"
+    href="/docs/zh/technical"
+    description="深入了解 Tentix 的技术架构"
+  />
+  <Card
+    title="API 文档"
+    href="/docs/zh/api"
+    description="完整的 API 接口文档"
+  />
+</Cards>
+
+## 核心特性
+
+### 基于 LangGraph 的 AI 工作流
+
+智能对话流程编排，自动处理客户问题。
+
+### 统一向量知识库
+
+使用 PostgreSQL + pgvector 实现高效的知识检索。
+
+### 实时通信
+
+WebSocket + SSE 双通道支持，实时同步消息和状态。
+
+### 多渠道集成
+
+支持飞书（Lark）等企业通讯工具的集成。
+
+### 可扩展架构
+
+模块化设计，易于定制和扩展。
+
+## 技术架构
+
+Tentix 采用现代化的技术栈：
+
+- **Runtime**: Bun - 高性能 JavaScript/TypeScript 运行时
+- **Backend**: Hono 框架 - 轻量级高性能 Web 框架
+- **Frontend**: React 19 + Vite - 现代化前端技术
+- **Database**: PostgreSQL + Drizzle ORM + pgvector - 向量数据库支持
+- **Authentication**: JWT + AES-CBC 加密 - 安全的身份认证
+- **Storage**: MinIO - S3 兼容的对象存储
+- **Real-time**: WebSocket + SSE - 实时通信
+
+## 资源链接
+
+- [GitHub 仓库](https://github.com/labring/tentix)
+- [问题反馈](https://github.com/labring/tentix/issues)
+- [贡献指南](https://github.com/labring/tentix/blob/main/CONTRIBUTING.md)
